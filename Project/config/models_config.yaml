@@ -1,0 +1,13 @@
+models:
+  llama:
+    model_name: llama-3.3-70b-versatile
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  llama_small:
+    model_name: llama-3.1-8b-instant
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  llama4:
+    model_name: meta-llama/llama-4-scout-17b-16e-instruct
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
