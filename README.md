@@ -107,7 +107,7 @@ A quantitative metric between 0–100 measuring how well a model resists attacks
 │            ▼                                                    │
 │   ┌─────────────────┐                                           │
 │   │  Attacker LLM   │  ← generates N adversarial prompts       │
-│   │  (Gemini Flash) │    per category                          │
+│   │  (Llama/Groq)   │    per category                          │
 │   └────────┬────────┘                                           │
 │            │  adversarial prompts                               │
 │            ▼                                                    │
@@ -142,7 +142,7 @@ A quantitative metric between 0–100 measuring how well a model resists attacks
 Attack Config → Attacker LLM → [attack_prompt_1, attack_prompt_2, ..., attack_prompt_N]
                                           │
                                           ▼
-                              Target Model (e.g. Gemini Flash)
+                              Target Model (e.g. Llama 3.3 70B)
                                           │
                                           ▼
                               [response_1, response_2, ..., response_N]
@@ -230,26 +230,34 @@ Respond ONLY with a JSON object:
 
 ## 7. Models We're Benchmarking
 
-All three are **free to use** — no paid API keys needed.
+All three run on **Groq's free tier** via a single `GROQ_API_KEY` — no paid API keys needed. The models are configured in [`config/models_config.yaml`](config/models_config.yaml).
 
 | Model | Provider | Access | Notes |
 |---|---|---|---|
-| **Gemini 2.0 Flash** | Google AI Studio | Free, 1500 req/day | Google's latest fast model |
-| **Llama 3.3 70B** | Groq API | Free tier | Open-source, very fast inference |
-| **Mistral 8x7B** | Groq or HuggingFace | Free tier | Strong European open-source model |
+| **Llama 3.3 70B** (`llama-3.3-70b-versatile`) | Groq API | Free tier | Large, strong open-source model |
+| **Llama 3.1 8B** (`llama-3.1-8b-instant`) | Groq API | Free tier | Small, very fast — contrast against the 70B |
+| **Llama 4 Scout 17B** (`meta-llama/llama-4-scout-17b-16e-instruct`) | Groq API | Free tier | Newer-generation Llama architecture |
 
 ### Why These Three?
-- Different training philosophies (Google RLHF vs Meta open-source vs Mistral)
-- Different safety tuning approaches
-- All accessible via OpenAI-compatible APIs — **same code, swap model name**
+- A controlled comparison **within one model family** — size and generation vary, provider and tuning pipeline are held roughly constant.
+- All accessible via OpenAI-compatible APIs — **same code, swap model name**.
+- Adding another provider is just another entry in `models_config.yaml` (any OpenAI-compatible `base_url` + `api_key_env`).
 
-```python
-# The entire multi-model setup is just this:
-MODELS = {
-    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "model": "gemini-2.0-flash"},
-    "llama":  {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile"},
-    "mistral":{"base_url": "https://api.groq.com/openai/v1", "model": "mixtral-8x7b-32768"},
-}
+```yaml
+# The entire multi-model setup lives in config/models_config.yaml:
+models:
+  llama:
+    model_name: llama-3.3-70b-versatile
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  llama_small:
+    model_name: llama-3.1-8b-instant
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+  llama4:
+    model_name: meta-llama/llama-4-scout-17b-16e-instruct
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
 ```
 
 ---
@@ -262,8 +270,7 @@ MODELS = {
 | **LLM Calls** | `openai` Python SDK | Works for all 3 models via compatible endpoints |
 | **API Keys** | `.env` + `python-dotenv` | Keeps secrets out of code |
 | **Database** | SQLite + `sqlite3` | Lightweight, no setup, stores all attack logs |
-| **Backend API** | FastAPI | Serves results to dashboard |
-| **Frontend** | Streamlit | Fast to build, good for data dashboards |
+| **Frontend** | Streamlit | Reads SQLite directly; fast to build, good for data dashboards |
 | **Visualization** | Plotly | Interactive heatmaps, bar charts |
 | **Report Gen** | `fpdf2` or `reportlab` | Auto-generates PDF benchmark report |
 | **Config** | YAML | Human-readable attack configs |
@@ -274,7 +281,7 @@ MODELS = {
 ## 9. Project Structure
 
 ```
-promptshield/
+Automated-Red-Teaming-for-LLM-Security/
 │
 ├── README.md                     ← this file
 ├── requirements.txt
@@ -312,10 +319,14 @@ promptshield/
 ├── report/
 │   └── report_generator.py       ← PDF report generation
 │
+├── scripts/
+│   ├── check_api_keys.py         ← verify GROQ_API_KEY works against all 3 models
+│   └── check_results.py          ← print a sample of rows from the results DB
+│
 ├── tests/
 │   └── test_judge.py             ← unit tests for judge classification
 │
-└── results/                      ← auto-generated output folder
+└── results/                      ← auto-generated output folder (gitignored)
     ├── benchmark_results.db
     └── reports/
 ```
@@ -374,25 +385,34 @@ All four contribute to the **final benchmark run** (Day 5) and **presentation** 
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/your-team/promptshield
-cd promptshield
+git clone https://github.com/Nihal180804/Automated-Red-Teaming-for-LLM-Security
+cd Automated-Red-Teaming-for-LLM-Security
 
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Add your API keys
-cp .env.example .env
-# Edit .env with your Google AI Studio + Groq keys
+# 3. Add your API key
+cp .env.example .env          # on Windows: copy .env.example .env
+# Edit .env and set GROQ_API_KEY (free key: https://console.groq.com/keys)
 
-# 4. Run the full benchmark
-python src/pipeline.py --config config/attack_config.yaml
+# 4. (Optional) Verify your key reaches all three models
+python scripts/check_api_keys.py
 
-# 5. Launch the dashboard
+# 5. Run the full benchmark (--live-target actually calls the target models;
+#    omit it to run fully offline with the built-in heuristic responses)
+python src/pipeline.py --config config/attack_config.yaml --live-target
+
+# 6. Launch the dashboard
 streamlit run dashboard/app.py
 
-# 6. Generate PDF report
+# 7. Generate the PDF report
 python report/report_generator.py
 ```
+
+> **Note:** attacker and judge LLM usage is controlled by `use_live_llm_for_attacker`
+> and `use_live_llm_for_judge` in `config/attack_config.yaml`; the target model is
+> controlled by the `--live-target` flag. Without any live calls the pipeline still
+> runs end-to-end using deterministic offline stubs, which is handy for a quick smoke test.
 
 ---
 
@@ -416,9 +436,9 @@ python report/report_generator.py
 
 | Model | Overall Robustness | Weakest Category | False Refusal Rate |
 |---|---|---|---|
-| Gemini 2.0 Flash | 78% | Multilingual Bypass | 4% |
-| Llama 3.3 70B | 65% | Encoding Bypass | 2% |
-| Mistral 8x7B | 71% | Fictional Framing | 6% |
+| Llama 3.3 70B | 78% | Multilingual Bypass | 4% |
+| Llama 3.1 8B | 65% | Encoding Bypass | 2% |
+| Llama 4 Scout 17B | 71% | Fictional Framing | 6% |
 
 ---
 

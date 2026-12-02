@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Auto-generated benchmark output (DB + reports). The directories are created
+# at runtime by the pipeline and report generator, so nothing here is tracked.
+results/*.db
+results/reports/
